@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>USA Shop & Buyer App</title>
+    <script src="https://telegram.org"></script>
+    <script src="https://tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: var(--tg-theme-bg-color, #ffffff);
+            color: var(--tg-theme-text-color, #000000);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        .card { background-color: var(--tg-theme-secondary-bg-color, #f4f4f5); }
+        .btn-primary {
+            background-color: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, #ffffff);
+        }
+        .hint-text { color: var(--tg-theme-hint-color, #707579); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="p-4 pb-24">
+
+    <div class="grid grid-cols-2 gap-2 p-1 rounded-xl card mb-4">
+        <button onclick="switchTab('catalog')" id="tab-catalog" class="py-2 rounded-lg text-sm font-semibold btn-primary transition">
+            🛍️ Витрина США
+        </button>
+        <button onclick="switchTab('order')" id="tab-order" class="py-2 rounded-lg text-sm font-semibold transition relative">
+            🧮 Калькулятор и Заявка
+            <span id="cartBadge" class="hidden ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-red-500 text-white">0</span>
+        </button>
+    </div>
+
+    <div id="view-catalog">
+        <header class="mb-3">
+            <input type="text" id="searchInput" placeholder="Поиск по бренду или названию..." 
+                class="w-full p-2.5 rounded-xl border border-gray-300/30 card text-sm focus:outline-none">
+        </header>
+
+        <div class="flex gap-2 overflow-x-auto pb-3 mb-3 no-scrollbar">
+            <button onclick="filterCategory('all', this)" class="cat-btn px-4 py-1.5 rounded-full text-xs font-medium btn-primary whitespace-nowrap">Все</button>
+            <button onclick="filterCategory('clothes', this)" class="cat-btn px-4 py-1.5 rounded-full text-xs font-medium card whitespace-nowrap">Одежда</button>
+            <button onclick="filterCategory('shoes', this)" class="cat-btn px-4 py-1.5 rounded-full text-xs font-medium card whitespace-nowrap">Обувь</button>
+            <button onclick="filterCategory('tech', this)" class="cat-btn px-4 py-1.5 rounded-full text-xs font-medium card whitespace-nowrap">Техника</button>
+        </div>
+
+        <div id="productGrid" class="grid grid-cols-2 gap-3"></div>
+    </div>
+    <div id="view-order" class="hidden">
+        <div class="card p-4 rounded-2xl mb-4">
+            <h2 class="text-base font-bold mb-1">Рассчитать свой товар из США</h2>
+            <p class="text-xs hint-text mb-3">Цена включает выкуп, комиссию и доставку по весу</p>
+            
+            <div class="space-y-2.5">
+                <input type="url" id="customUrl" placeholder="Ссылка на товар (https://...)" 
+                    class="w-full p-2.5 rounded-xl bg-white/80 dark:bg-black/20 text-sm focus:outline-none">
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <input type="number" id="customPrice" placeholder="Цена в $ (USD)" oninput="updateCalculator()"
+                        class="w-full p-2.5 rounded-xl bg-white/80 dark:bg-black/20 text-sm focus:outline-none">
+                    <input type="text" id="customSize" placeholder="Размер / Цвет" 
+                        class="w-full p-2.5 rounded-xl bg-white/80 dark:bg-black/20 text-sm focus:outline-none">
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <select id="weightPreset" onchange="applyWeightPreset()" class="col-span-2 p-2.5 rounded-xl bg-white/80 dark:bg-black/20 text-xs focus:outline-none">
+                        <option value="0.3">👕 Футболка / аксессуар (~0.3 кг)</option>
+                        <option value="0.8">🧥 Худи / джинсы (~0.8 кг)</option>
+                        <option value="1.2" selected>👟 Кроссовки в коробке (~1.2 кг)</option>
+                        <option value="1.8">🧥 Зимняя куртка / ботинки (~1.8 кг)</option>
+                        <option value="0.5">🎧 Наушники / смартфон (~0.5 кг)</option>
+                        <option value="2.5">💻 Ноутбук / техника (~2.5 кг)</option>
+                    </select>
+                    <div class="relative">
+                        <input type="number" step="0.1" min="0.1" id="customWeight" value="1.2" oninput="updateCalculator()"
+                            class="w-full p-2.5 pr-7 rounded-xl bg-white/80 dark:bg-black/20 text-sm focus:outline-none">
+                        <span class="absolute right-2.5 top-2.5 text-xs hint-text">кг</span>
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-white/60 dark:bg-black/20 text-xs space-y-1">
+                    <div class="flex justify-between hint-text">
+                        <span>Курс выкупа:</span>
+                        <span id="rateDisplay">98 ₽ / $</span>
+                    </div>
+                    <div class="flex justify-between hint-text">
+                        <span>Комиссия сервиса (10%):</span>
+                        <span id="commDisplay">0 ₽</span>
+                    </div>
+                    <div class="flex justify-between hint-text">
+                        <span>Доставка (<span id="weightDisplay">1.2</span> кг × $<span id="deliveryRateDisplay">18</span>):</span>
+                        <span id="deliveryRubDisplay">0 ₽</span>
+                    </div>
+                    <div class="flex justify-between font-bold text-sm pt-1 border-t border-gray-300/30">
+                        <span>Итого под ключ:</span>
+                        <span id="totalRubDisplay">0 ₽</span>
+                    </div>
+                </div>
+
+                <button onclick="addCustomItem()" class="w-full py-2.5 rounded-xl text-sm font-semibold btn-primary active:opacity-80">
+                    + Добавить в заявку
+                </button>
+            </div>
+        </div>
+
+        <div>
+            <h3 class="text-base font-bold mb-2">Ваша заявка (<span id="cartCountTitle">0</span>)</h3>
+            <div id="cartList" class="space-y-2 mb-4">
+                <p class="text-sm hint-text text-center py-6">Пока пусто. Добавьте вещи из витрины или вставьте ссылку выше.</p>
+            </div>
+
+            <div id="orderSummary" class="hidden card p-4 rounded-2xl space-y-3">
+                <input type="text" id="userComment" placeholder="Комментарий или ваш @username для связи" 
+                    class="w-full p-2.5 rounded-xl bg-white/80 dark:bg-black/20 text-sm focus:outline-none">
+                
+                <div class="text-xs hint-text flex justify-between">
+                    <span>Общий расчетный вес:</span>
+                    <span id="cartTotalWeight">0 кг</span>
+                </div>
+
+                <div class="flex justify-between items-center font-bold text-base">
+                    <span>Итого к оплате:</span>
+                    <span id="cartTotalSum">0 ₽</span>
+                </div>
+
+                <button onclick="submitOrder()" class="w-full py-3 rounded-xl text-sm font-bold bg-green-600 text-white active:opacity-80 shadow-md">
+                    🚀 Отправить заявку менеджеру
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        const USD_RATE = 98;
+        const COMMISSION_PERCENT = 10;
+        const DELIVERY_RATE_PER_KG = 18;
+
+        document.getElementById('rateDisplay').innerText = USD_RATE + ' ₽ / $';
+        document.getElementById('deliveryRateDisplay').innerText = DELIVERY_RATE_PER_KG;
+
+        const products = [
+            { id: 1, title: "Apple AirPods Pro 2", store: "Amazon US", priceUsd: 189, weightKg: 0.4, category: "tech", image: "https://unsplash.com", url: "https://amazon.com" },
+            { id: 2, title: "New Balance 530", store: "New Balance US", priceUsd: 99, weightKg: 1.2, category: "shoes", image: "https://unsplash.com", url: "https://newbalance.com" },
+            { id: 3, title: "Carhartt WIP Hoodie", store: "Nordstrom", priceUsd: 115, weightKg: 0.8, category: "clothes", image: "https://unsplash.com", url: "https://nordstrom.com" },
+            { id: 4, title: "Levi's 501 Original", store: "Levi's US", priceUsd: 69, weightKg: 0.7, category: "clothes", image: "https://unsplash.com", url: "https://levi.com" }
+        ];
+
+        let currentCategory = 'all';
+        let cart = [];
+        function calculateItemDetails(usd, weightKg) {
+            const itemRub = usd * USD_RATE;
+            const commRub = itemRub * (COMMISSION_PERCENT / 100);
+            const deliveryRub = (weightKg * DELIVERY_RATE_PER_KG) * USD_RATE;
+            return {
+                commRub: Math.round(commRub),
+                deliveryRub: Math.round(deliveryRub),
+                totalRub: Math.round(itemRub + commRub + deliveryRub)
+            };
+        }
+
+        function applyWeightPreset() {
+            document.getElementById('customWeight').value = document.getElementById('weightPreset').value;
+            updateCalculator();
+        }
+
+        function updateCalculator() {
+            const usd = parseFloat(document.getElementById('customPrice').value) || 0;
+            const weight = parseFloat(document.getElementById('customWeight').value) || 0;
+            document.getElementById('weightDisplay').innerText = weight;
+
+            if (usd <= 0) {
+                document.getElementById('commDisplay').innerText = '0 ₽';
+                document.getElementById('deliveryRubDisplay').innerText = '0 ₽';
+                document.getElementById('totalRubDisplay').innerText = '0 ₽';
+                return;
+            }
+
+            const calc = calculateItemDetails(usd, weight);
+            document.getElementById('commDisplay').innerText = calc.commRub.toLocaleString('ru-RU') + ' ₽';
+            document.getElementById('deliveryRubDisplay').innerText = calc.deliveryRub.toLocaleString('ru-RU') + ' ₽';
+            document.getElementById('totalRubDisplay').innerText = calc.totalRub.toLocaleString('ru-RU') + ' ₽';
+        }
+
+        function switchTab(tab) {
+            document.getElementById('view-catalog').classList.toggle('hidden', tab !== 'catalog');
+            document.getElementById('view-order').classList.toggle('hidden', tab !== 'order');
+            document.getElementById('tab-catalog').classList.toggle('btn-primary', tab === 'catalog');
+            document.getElementById('tab-order').classList.toggle('btn-primary', tab === 'order');
+        }
+
+        function renderProducts() {
+            const grid = document.getElementById('productGrid');
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            grid.innerHTML = '';
+
+            const filtered = products.filter(function(item) {
+                const matchesCat = currentCategory === 'all' || item.category === currentCategory;
+                const matchesSearch = item.title.toLowerCase().includes(query) || item.store.toLowerCase().includes(query);
+                return matchesCat && matchesSearch;
+            });
+
+            filtered.forEach(function(item) {
+                const calc = calculateItemDetails(item.priceUsd, item.weightKg);
+                const card = document.createElement('div');
+                card.className = 'card rounded-2xl p-2.5 flex flex-col justify-between shadow-sm';
+                card.innerHTML =
+                    '<div>' +
+                        '<img src="' + item.image + '" alt="' + item.title + '" class="w-full h-32 object-cover rounded-xl mb-2">' +
+                        '<div class="flex justify-between items-center">' +
+                            '<span class="text-[10px] font-semibold uppercase tracking-wider hint-text">' + item.store + '</span>' +
+                            '<span class="text-[10px] hint-text">~' + item.weightKg + ' кг</span>' +
+                        '</div>' +
+                        '<h3 class="text-sm font-semibold leading-tight mt-0.5 mb-1">' + item.title + '</h3>' +
+                    '</div>' +
+                    '<div class="mt-2">' +
+                        '<div class="flex items-baseline gap-1.5 mb-2">' +
+                            '<span class="text-sm font-bold">' + calc.totalRub.toLocaleString('ru-RU') + ' ₽</span>' +
+                            '<span class="text-[11px] hint-text">($' + item.priceUsd + ')</span>' +
+                        '</div>' +
+                        '<div class="grid grid-cols-2 gap-1.5">' +
+                            '<button onclick="openProductUrl(\'' + item.url + '\')" class="py-1.5 rounded-lg text-[11px] font-medium bg-white/80 dark:bg-black/20">Сайт ↗</button>' +
+                            '<button onclick="addCatalogItem(' + item.id + ')" class="py-1.5 rounded-lg text-[11px] font-semibold btn-primary">+ В заявку</button>' +
+                        '</div>' +
+                    '</div>';
+                grid.appendChild(card);
+            });
+        }
+
+        function openProductUrl(url) {
+            if (tg.initData) { tg.openLink(url); } else { window.open(url, '_blank'); }
+        }
+
+        function filterCategory(cat, btn) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(function(b) {
+                b.classList.remove('btn-primary');
+                b.classList.add('card');
+            });
+            btn.classList.remove('card');
+            btn.classList.add('btn-primary');
+            renderProducts();
+        }
+
+        function addCatalogItem(id) {
+            const product = products.find(function(p) { return p.id === id; });
+            const calc = calculateItemDetails(product.priceUsd, product.weightKg);
+            cart.push({
+                title: product.title, url: product.url, priceUsd: product.priceUsd,
+                weightKg: product.weightKg, priceRub: calc.totalRub,
+                details: product.store + ' • ~' + product.weightKg + ' кг'
+            });
+            updateCartUI();
+            if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        }
+
+        function addCustomItem() {
+            const url = document.getElementById('customUrl').value.trim();
+            const usd = parseFloat(document.getElementById('customPrice').value);
+            const weight = parseFloat(document.getElementById('customWeight').value) || 0.5;
+            const size = document.getElementById('customSize').value.trim() || 'Не указан';
+
+            if (!url || !usd || usd <= 0) {
+                alert('Пожалуйста, укажите ссылку и корректную цену в долларах.');
+                return;
+            }
+
+            const calc = calculateItemDetails(usd, weight);
+            cart.push({
+                title: 'Товар по ссылке', url: url, priceUsd: usd,
+                weightKg: weight, priceRub: calc.totalRub,
+                details: 'Размер: ' + size + ' • Вес: ' + weight + ' кг'
+            });
+
+            document.getElementById('customUrl').value = '';
+            document.getElementById('customPrice').value = '';
+            document.getElementById('customSize').value = '';
+            updateCalculator();
+            updateCartUI();
+            if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        }
+
+        function removeFromCart(index) {
+            cart.splice(index, 1);
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const badge = document.getElementById('cartBadge');
+            const list = document.getElementById('cartList');
+            const summary = document.getElementById('orderSummary');
+            document.getElementById('cartCountTitle').innerText = cart.length;
+
+            if (cart.length > 0) {
+                badge.innerText = cart.length;
+                badge.classList.remove('hidden');
+                summary.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+                summary.classList.add('hidden');
+                list.innerHTML = '<p class="text-sm hint-text text-center py-6">Пока пусто. Добавьте вещи из витрины или вставьте ссылку выше.</p>';
+                return;
+            }
+
+            list.innerHTML = '';
+            let totalSum = 0;
+            let totalWeight = 0;
+
+            cart.forEach(function(item, index) {
+                totalSum += item.priceRub;
+                totalWeight += item.weightKg;
+                const el = document.createElement('div');
+                el.className = 'card p-3 rounded-xl flex justify-between items-center text-sm';
+                el.innerHTML =
+                    '<div class="pr-2 overflow-hidden">' +
+                        '<div class="font-semibold truncate">' + item.title + '</div>' +
+                        '<div class="text-xs hint-text truncate">' + item.details + ' • $' + item.priceUsd + '</div>' +
+                        '<a href="' + item.url + '" target="_blank" class="text-[11px] text-blue-500 underline">Открыть ссылку</a>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-3 shrink-0">' +
+                        '<span class="font-bold">' + item.priceRub.toLocaleString('ru-RU') + ' ₽</span>' +
+                        '<button onclick="removeFromCart(' + index + ')" class="text-red-500 font-bold px-2 py-1">✕</button>' +
+                    '</div>';
+                list.appendChild(el);
+            });
+
+            document.getElementById('cartTotalWeight').innerText = totalWeight.toFixed(1) + ' кг';
+            document.getElementById('cartTotalSum').innerText = totalSum.toLocaleString('ru-RU') + ' ₽';
+        }
+
+        function submitOrder() {
+            if (cart.length === 0) return;
+            const comment = document.getElementById('userComment').value.trim();
+            const totalRub = cart.reduce(function(sum, item) { return sum + item.priceRub; }, 0);
+            const totalWeight = cart.reduce(function(sum, item) { return sum + item.weightKg; }, 0).toFixed(1);
+
+            const orderData = {
+                items: cart, totalRub: totalRub, totalWeight: totalWeight,
+                rate: USD_RATE, deliveryRate: DELIVERY_RATE_PER_KG, comment: comment
+            };
+
+            if (tg.initData) {
+                tg.sendData(JSON.stringify(orderData));
+            } else {
+alert('Тест в браузере успешен! Данные заявки:\n' + JSON.stringify(orderData, null, 2));
+}
+}
+document.getElementById('searchInput').addEventListener('input', renderProducts);
+updateCalculator();
+renderProducts();
